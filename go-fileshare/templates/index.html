@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Go FileShare</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f0f2f5; color: #1a1a2e; min-height: 100vh; }
+        .container { max-width: 800px; margin: 0 auto; padding: 40px 20px; }
+        h1 { font-size: 2rem; margin-bottom: 8px; }
+        .subtitle { color: #666; margin-bottom: 32px; }
+        .card { background: #fff; border-radius: 12px; padding: 32px; margin-bottom: 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+        .upload-area { border: 2px dashed #d0d5dd; border-radius: 8px; padding: 40px; text-align: center; cursor: pointer; transition: border-color 0.2s; }
+        .upload-area:hover, .upload-area.dragover { border-color: #3b82f6; background: #eff6ff; }
+        .upload-area input[type="file"] { display: none; }
+        .upload-area p { color: #666; margin-top: 8px; font-size: 14px; }
+        .btn { display: inline-block; padding: 10px 24px; background: #3b82f6; color: #fff; border: none; border-radius: 8px; font-size: 15px; cursor: pointer; text-decoration: none; }
+        .btn:hover { background: #2563eb; }
+        .btn-sm { padding: 6px 14px; font-size: 13px; }
+        .file-list { margin-top: 16px; }
+        .file-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border: 1px solid #e5e7eb; border-radius: 8px; margin-bottom: 8px; }
+        .file-item:hover { background: #f9fafb; }
+        .file-name { font-weight: 500; word-break: break-all; }
+        .file-meta { color: #888; font-size: 13px; margin-top: 2px; }
+        .file-actions { display: flex; gap: 8px; flex-shrink: 0; }
+        .curl-box { background: #1a1a2e; color: #a5f3fc; border-radius: 8px; padding: 16px; font-family: 'JetBrains Mono', monospace; font-size: 13px; overflow-x: auto; margin-top: 16px; }
+        .curl-box code { white-space: pre; }
+        .success { background: #dcfce7; color: #166534; padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; }
+        .tag { display: inline-block; padding: 2px 8px; background: #e5e7eb; border-radius: 4px; font-size: 12px; color: #555; }
+        #selected-file { margin-top: 12px; color: #3b82f6; font-weight: 500; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Go FileShare</h1>
+        <p class="subtitle">Golang 기반 파일 업로드 & 공유 서비스</p>
+
+        {{if .Files}}{{end}}
+
+        <div class="card">
+            <h2 style="margin-bottom: 16px;">파일 업로드</h2>
+            <form action="/upload" method="POST" enctype="multipart/form-data" id="upload-form">
+                <div class="upload-area" id="drop-area" onclick="document.getElementById('file-input').click()">
+                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="1.5" style="margin: 0 auto 12px;">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+                    </svg>
+                    <strong>클릭하거나 파일을 드래그하세요</strong>
+                    <p>최대 50MB / txt, pdf, png, jpg, zip 등</p>
+                    <input type="file" name="file" id="file-input" required>
+                    <div id="selected-file"></div>
+                </div>
+                <div style="margin-top: 16px; text-align: center;">
+                    <button type="submit" class="btn">업로드</button>
+                </div>
+            </form>
+
+            <div class="curl-box">
+                <code>curl -F 'file=@yourfile.txt' http://localhost:8080/upload</code>
+            </div>
+        </div>
+
+        {{if .Files}}
+        <div class="card">
+            <h2 style="margin-bottom: 16px;">업로드된 파일</h2>
+            <div class="file-list">
+                {{range .Files}}
+                <div class="file-item">
+                    <div>
+                        <div class="file-name">{{.OrigName}}</div>
+                        <div class="file-meta">
+                            <span class="tag">{{.MIMEType}}</span>
+                            {{.Size}} bytes
+                            &middot; {{.CreatedAt.Format "2006-01-02 15:04"}}
+                        </div>
+                    </div>
+                    <div class="file-actions">
+                        <a href="/share/{{.ID}}" class="btn btn-sm" style="background:#10b981;">공유</a>
+                        <a href="/download/{{.ID}}" class="btn btn-sm">다운로드</a>
+                    </div>
+                </div>
+                {{end}}
+            </div>
+        </div>
+        {{end}}
+    </div>
+
+    <script>
+        const dropArea = document.getElementById('drop-area');
+        const fileInput = document.getElementById('file-input');
+        const selectedFile = document.getElementById('selected-file');
+
+        ['dragenter','dragover'].forEach(e => {
+            dropArea.addEventListener(e, ev => { ev.preventDefault(); dropArea.classList.add('dragover'); });
+        });
+        ['dragleave','drop'].forEach(e => {
+            dropArea.addEventListener(e, ev => { ev.preventDefault(); dropArea.classList.remove('dragover'); });
+        });
+        dropArea.addEventListener('drop', e => {
+            fileInput.files = e.dataTransfer.files;
+            showSelected();
+        });
+        fileInput.addEventListener('change', showSelected);
+        function showSelected() {
+            if (fileInput.files.length > 0) {
+                selectedFile.textContent = fileInput.files[0].name + ' (' + (fileInput.files[0].size / 1024).toFixed(1) + ' KB)';
+            }
+        }
+    </script>
+</body>
+</html>
